@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PA Recon Dashboard — Inflow vs Outflow</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f3;min-height:100vh;color:#111}
+
+  /* TOPBAR */
+  .topbar{background:#fff;border-bottom:1px solid rgba(0,0,0,0.08);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:100}
+  .topbar-left{display:flex;align-items:center;gap:12px}
+  .topbar h1{font-size:16px;font-weight:600;color:#111}
+  .badge-live{font-size:11px;padding:3px 10px;border-radius:20px;background:#E1F5EE;color:#085041;font-weight:500}
+  .topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .refresh-time{font-size:11px;color:#888}
+  .btn{font-size:12px;padding:7px 14px;border-radius:8px;border:1px solid rgba(0,0,0,0.15);background:#fff;color:#111;cursor:pointer;font-weight:500;transition:background 0.15s}
+  .btn:hover{background:#f0f0ee}
+  .btn.primary{background:#0C447C;color:#fff;border-color:transparent}
+  .btn.primary:hover{background:#185FA5}
+  .btn.danger{background:#fff;color:#791F1F;border-color:rgba(226,75,74,0.3)}
+
+  /* SETUP */
+  .setup-wrap{display:flex;align-items:flex-start;justify-content:center;padding:40px 24px;min-height:calc(100vh - 60px)}
+  .setup-panel{background:#fff;border:1px solid rgba(0,0,0,0.08);border-radius:16px;padding:2rem;width:100%;max-width:560px}
+  .setup-panel h2{font-size:18px;font-weight:600;margin-bottom:6px}
+  .setup-panel .sub{font-size:13px;color:#666;margin-bottom:24px;line-height:1.6}
+  .step-block{background:#f5f5f3;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#111;line-height:1.7}
+  .step-block strong{font-weight:600}
+  .step-block code{font-family:monospace;font-size:12px;background:#fff;padding:1px 5px;border-radius:4px;border:1px solid rgba(0,0,0,0.1)}
+  .sn{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,0.15);align-items:center;justify-content:center;font-size:10px;font-weight:600;margin-right:6px;color:#666;vertical-align:middle}
+  .field{margin-bottom:14px}
+  .field label{font-size:12px;color:#666;display:block;margin-bottom:5px;font-weight:500}
+  .field input{width:100%;font-size:13px;padding:9px 12px;border-radius:8px;border:1px solid rgba(0,0,0,0.15);background:#fff;color:#111;outline:none}
+  .field input:focus{border-color:#0C447C;box-shadow:0 0 0 3px rgba(12,68,124,0.1)}
+  .field .help{font-size:11px;color:#888;margin-top:4px;line-height:1.5}
+  .setup-btns{display:flex;gap:8px;margin-top:6px}
+  .error-msg{background:#FCEBEB;color:#791F1F;border-radius:8px;padding:10px 14px;font-size:13px;margin-top:12px}
+
+  /* DASHBOARD */
+  .dash-wrap{display:none}
+  .config-bar{background:#fff;border-bottom:1px solid rgba(0,0,0,0.08);padding:10px 24px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .config-bar select,.config-bar input[type=text]{font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.15);background:#fff;color:#111;outline:none}
+  .config-bar select:focus,.config-bar input:focus{border-color:#0C447C}
+  .filter-label{font-size:11px;color:#888;font-weight:500}
+  .filter-count{font-size:11px;color:#888;margin-left:4px}
+
+  /* MAIN */
+  .main{padding:20px 24px}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+  .metric{background:#fff;border:1px solid rgba(0,0,0,0.08);border-radius:10px;padding:14px 16px}
+  .metric .lbl{font-size:11px;color:#888;margin-bottom:4px;font-weight:500}
+  .metric .val{font-size:20px;font-weight:600;color:#111}
+  .metric .val.green{color:#085041}
+  .metric .val.red{color:#791F1F}
+  .metric .val.amber{color:#633806}
+  .metric .sub{font-size:11px;margin-top:2px;color:#888}
+  .metric .sub.green{color:#085041}
+  .metric .sub.red{color:#791F1F}
+
+  /* CHARTS */
+  .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  .chart-card{background:#fff;border:1px solid rgba(0,0,0,0.08);border-radius:12px;padding:1rem 1.25rem}
+  .chart-title{font-size:13px;font-weight:600;color:#111;margin-bottom:4px}
+  .chart-sub{font-size:11px;color:#888;margin-bottom:12px}
+  .legend{display:flex;gap:14px;margin-bottom:10px;flex-wrap:wrap}
+  .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#666}
+  .legend-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+  /* TABLE */
+  .table-card{background:#fff;border:1px solid rgba(0,0,0,0.08);border-radius:12px;padding:1rem 1.25rem;margin-bottom:16px}
+  .table-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+  .table-title{font-size:13px;font-weight:600;color:#111}
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;font-size:11px;font-weight:600;color:#888;padding:8px 10px;border-bottom:1px solid rgba(0,0,0,0.08);white-space:nowrap;background:#f9f9f7}
+  th:first-child{border-radius:6px 0 0 0}
+  th:last-child{border-radius:0 6px 0 0}
+  td{padding:8px 10px;border-bottom:1px solid rgba(0,0,0,0.06);color:#111;white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:#f9f9f7}
+  .pill{display:inline-block;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:500}
+  .pill.green{background:#E1F5EE;color:#085041}
+  .pill.red{background:#FCEBEB;color:#791F1F}
+  .pill.amber{background:#FAEEDA;color:#633806}
+  .pill.gray{background:#f0f0ee;color:#666}
+
+  /* ADJUSTMENTS CARD */
+  .adj-card{background:#fff;border:1px solid rgba(0,0,0,0.08);border-radius:12px;padding:1rem 1.25rem;margin-bottom:16px}
+  .adj-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px}
+  .adj-item{background:#f5f5f3;border-radius:8px;padding:10px 12px}
+  .adj-lbl{font-size:11px;color:#888;margin-bottom:3px}
+  .adj-val{font-size:15px;font-weight:600;color:#111}
+
+  /* LOADING */
+  .loading{text-align:center;padding:4rem;color:#888;font-size:14px}
+  .loading .spinner{width:32px;height:32px;border:3px solid #f0f0ee;border-top:3px solid #0C447C;border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 12px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* RESPONSIVE */
+  @media(max-width:640px){
+    .charts-row{grid-template-columns:1fr}
+    .metrics{grid-template-columns:repeat(2,1fr)}
+    .topbar{padding:10px 16px}
+    .main{padding:14px 16px}
+    .config-bar{padding:8px 16px}
+  }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-left">
+    <h1>PA Recon Dashboard</h1>
+    <span class="badge-live" id="live-badge" style="display:none">● Live</span>
+  </div>
+  <div class="topbar-right">
+    <span class="refresh-time" id="refresh-time"></span>
+    <button class="btn" onclick="refreshData()" id="btn-refresh" style="display:none">↻ Refresh</button>
+    <button class="btn" onclick="exportBreaks()" id="btn-export" style="display:none">Export breaks</button>
+    <button class="btn danger" onclick="resetConfig()" id="btn-reset" style="display:none">Change sheet</button>
+  </div>
+</div>
+
+<!-- SETUP VIEW -->
+<div class="setup-wrap" id="setup-view">
+  <div class="setup-panel">
+    <h2>Connect your Google Sheet</h2>
+    <p class="sub">One-time setup. Once connected, anyone with this URL sees live recon data from your Alteryx summary sheet.</p>
+
+    <div class="step-block">
+      <span class="sn">1</span><strong>Share your Google Sheet</strong><br>
+      Open your sheet → Share → Change access to <em>"Anyone at [yourdomain.com] with the link can view"</em>
+    </div>
+
+    <div class="step-block">
+      <span class="sn">2</span><strong>Get a Google Sheets API key (free, ~10 mins)</strong><br>
+      Go to <code>console.cloud.google.com</code> → New Project → Enable <strong>Google Sheets API</strong> → Credentials → Create API Key → copy it below.
+    </div>
+
+    <div class="step-block">
+      <span class="sn">3</span><strong>Find your Sheet ID</strong><br>
+      It's in your Google Sheet URL:<br>
+      docs.google.com/spreadsheets/d/<strong>[COPY THIS PART]</strong>/edit
+    </div>
+
+    <div class="field">
+      <label>Google Sheet ID</label>
+      <input type="text" id="inp-sheet-id" placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms">
+      <div class="help">The long code from your Google Sheet URL</div>
+    </div>
+    <div class="field">
+      <label>Google Sheets API Key</label>
+      <input type="password" id="inp-api-key" placeholder="AIzaSy...">
+      <div class="help">From Google Cloud Console → APIs &amp; Services → Credentials. Stored only in your browser.</div>
+    </div>
+
+    <div class="setup-btns">
+      <button class="btn primary" onclick="connectSheet()">Connect &amp; load dashboard</button>
+      <button class="btn" onclick="loadDemo()">Preview with demo data</button>
+    </div>
+    <div id="setup-error"></div>
+  </div>
+</div>
+
+<!-- DASHBOARD VIEW -->
+<div class="dash-wrap" id="dash-view">
+
+  <!-- FILTER BAR -->
+  <div class="config-bar">
+    <span class="filter-label">Filter:</span>
+    <select id="filter-month" onchange="applyFilters()"><option value="">All months</option></select>
+    <select id="filter-day" onchange="applyFilters()"><option value="">All days</option></select>
+    <select id="filter-var" onchange="applyFilters()">
+      <option value="">All variance</option>
+      <option value="break">Breaks only (&gt;0.5%)</option>
+      <option value="ok">Within limit (&le;0.5%)</option>
+    </select>
+    <input type="text" id="filter-search" placeholder="Search date / month..." style="width:180px" oninput="applyFilters()">
+    <span class="filter-count" id="filter-count"></span>
+  </div>
+
+  <div class="main">
+    <div id="error-bar"></div>
+
+    <!-- LOADING -->
+    <div class="loading" id="loading-bar">
+      <div class="spinner"></div>
+      Loading data from Google Sheet...
+    </div>
+
+    <div id="content" style="display:none">
+
+      <!-- METRICS -->
+      <div class="metrics" id="metric-cards"></div>
+
+      <!-- ADJUSTMENTS -->
+      <div class="adj-card">
+        <div class="table-title">Adjustments &amp; recoveries summary</div>
+        <div class="adj-grid" id="adj-grid"></div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-title">Monthly inflow vs outflow</div>
+          <div class="chart-sub">₹ Cr aggregated by month</div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#5DCAA5"></div>Inflow</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#F0997B"></div>Outflow</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#85B7EB"></div>GMV</div>
+          </div>
+          <div style="position:relative;height:220px">
+            <canvas id="chart-monthly" role="img" aria-label="Monthly inflow vs outflow bar chart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Daily % variance trend</div>
+          <div class="chart-sub">Red line = 0.5% break threshold</div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#378ADD"></div>% Var</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#E24B4A"></div>Threshold (0.5%)</div>
+          </div>
+          <div style="position:relative;height:220px">
+            <canvas id="chart-var" role="img" aria-label="Percentage variance line chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAIN TABLE -->
+      <div class="table-card">
+        <div class="table-head">
+          <div class="table-title">Daily transaction detail — Final_Summary (Inflow vs Outflow)</div>
+          <span style="font-size:11px;color:#888" id="table-count"></span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>Date</th>
+                <th>Day</th>
+                <th style="text-align:right">Total GMV</th>
+                <th style="text-align:right">Total Inflow</th>
+                <th style="text-align:right">Total Outflow</th>
+                <th style="text-align:right">Wallet Outflow</th>
+                <th style="text-align:right">Net Outflow</th>
+                <th style="text-align:right">Inflow vs Outflow</th>
+                <th style="text-align:right">GMV vs Payout</th>
+                <th style="text-align:right">% Var</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="main-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────────────
+let allData = [];
+let filteredData = [];
+let chartMonthly = null;
+let chartVar = null;
+let sheetId = '';
+let apiKey = '';
+const SHEET = 'Final_Summary(Inflow vs Outflow)';
+const RANGE = SHEET + '!A:P';
+const BREAK_THRESHOLD = 0.5;
+
+// ── HELPERS ────────────────────────────────────────────────────────────
+const fmt = v => {
+  const n = parseFloat(v) || 0;
+  return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+const fmtPct = v => {
+  const n = parseFloat((v || '').toString().replace('%', '')) || 0;
+  return (n >= 0 ? '' : '') + n.toFixed(2) + '%';
+};
+const toNum = v => parseFloat((v || '').toString().replace(/[^0-9.-]/g, '')) || 0;
+const pctNum = v => parseFloat((v || '').toString().replace('%', '')) || 0;
+const isBreak = r => Math.abs(pctNum(r['% Var'])) >= BREAK_THRESHOLD;
+
+// ── SETUP ──────────────────────────────────────────────────────────────
+function connectSheet() {
+  sheetId = document.getElementById('inp-sheet-id').value.trim();
+  apiKey = document.getElementById('inp-api-key').value.trim();
+  if (!sheetId || !apiKey) {
+    showSetupError('Please enter both your Sheet ID and API key.');
+    return;
+  }
+  try {
+    localStorage.setItem('recon_sheet_id', sheetId);
+    localStorage.setItem('recon_api_key', apiKey);
+  } catch(e) {}
+  showDashboard();
+  loadData();
+}
+
+function loadDemo() {
+  sheetId = 'DEMO'; apiKey = 'DEMO';
+  showDashboard();
+  generateDemoData();
+}
+
+function showDashboard() {
+  document.getElementById('setup-view').style.display = 'none';
+  document.getElementById('dash-view').style.display = 'block';
+  document.getElementById('live-badge').style.display = sheetId !== 'DEMO' ? 'inline-block' : 'none';
+  ['btn-refresh','btn-export','btn-reset'].forEach(id => document.getElementById(id).style.display = 'inline-block');
+}
+
+function resetConfig() {
+  sheetId = ''; apiKey = '';
+  document.getElementById('setup-view').style.display = 'flex';
+  document.getElementById('dash-view').style.display = 'none';
+  document.getElementById('live-badge').style.display = 'none';
+  ['btn-refresh','btn-export','btn-reset'].forEach(id => document.getElementById(id).style.display = 'none');
+}
+
+function showSetupError(msg) {
+  document.getElementById('setup-error').innerHTML = '<div class="error-msg">' + msg + '</div>';
+}
+
+// ── DATA LOADING ───────────────────────────────────────────────────────
+async function loadData() {
+  setLoading(true);
+  document.getElementById('error-bar').innerHTML = '';
+  const range = encodeURIComponent(RANGE);
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?key=${apiKey}`;
+  try {
+    const res = await fetch(url);
+    const json = await res.json();
+    if (json.error) {
+      showDashError('Google Sheets API error: ' + json.error.message + '<br>Check your Sheet ID, API key, and make sure the Sheets API is enabled in Google Cloud Console.');
+      return;
+    }
+    const rows = json.values || [];
+    if (rows.length < 2) { showDashError('No data found in the sheet tab "' + SHEET + '". Check the tab name matches exactly.'); return; }
+    const headers = rows[0].map(h => h.trim());
+    allData = rows.slice(1)
+      .filter(r => r[0] && r[0].toString().trim())
+      .map(r => {
+        const o = {};
+        headers.forEach((h, i) => o[h] = (r[i] || '').toString().trim());
+        return o;
+      });
+    document.getElementById('refresh-time').textContent = 'Refreshed ' + new Date().toLocaleTimeString('en-IN');
+    buildFilters();
+    renderAll();
+    setLoading(false);
+  } catch (e) {
+    showDashError('Connection failed. Check your internet connection and API key.');
+  }
+}
+
+function generateDemoData() {
+  const months = ['Dec-23','Jan-24','Feb-24','Mar-24','Apr-24','May-24','Jun-24'];
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  allData = [];
+  months.forEach((m, mi) => {
+    const daysInMonth = 20 + Math.floor(Math.random() * 8);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const gmv = (Math.random() * 60 + 120).toFixed(2);
+      const inflow = (Math.random() * 30 + 90).toFixed(2);
+      const isBreakDay = Math.random() < 0.15;
+      const outflow = isBreakDay
+        ? (parseFloat(inflow) * (1 + (Math.random() * 0.02 - 0.005))).toFixed(2)
+        : (parseFloat(inflow) * (1 + (Math.random() * 0.008 - 0.004))).toFixed(2);
+      const wallet = (Math.random() * 4).toFixed(2);
+      const net = (parseFloat(outflow) - parseFloat(wallet)).toFixed(2);
+      const diff = (parseFloat(inflow) - parseFloat(outflow)).toFixed(2);
+      const gmvPay = (parseFloat(gmv) - parseFloat(outflow)).toFixed(2);
+      const pctVar = ((parseFloat(diff) / parseFloat(inflow)) * 100).toFixed(2) + '%';
+      const dateStr = String(d).padStart(2,'0') + '-' + m;
+      allData.push({
+        'Month': m,
+        'Txn/Inflow_date': dateStr,
+        'Day': days[(d + mi * 3) % 7],
+        'Total_GMV': gmv,
+        'Total_Inflow': inflow,
+        'Total_Outlfow': outflow,
+        'Wallet_Outlfow': wallet,
+        'Net_Outlfow': net,
+        'Xtra & MCA Hold Amt': (Math.random() * 0.8).toFixed(2),
+        'NAC Incorrect Payout': (Math.random() * 0.5).toFixed(2),
+        'SB/EDC System Recovery': (Math.random() * 0.3).toFixed(2),
+        'OD Fee Recovery': (Math.random() * 0.2).toFixed(2),
+        'CC on UPI': (Math.random() * 0.15).toFixed(2),
+        'Inflow Vs Outflow': diff,
+        'GMV Vs Payout': gmvPay,
+        '% Var': pctVar
+      });
+    }
+  });
+  document.getElementById('refresh-time').textContent = 'Demo data — connect your real sheet';
+  buildFilters();
+  renderAll();
+  setLoading(false);
+}
+
+function refreshData() {
+  if (sheetId === 'DEMO') { generateDemoData(); } else { loadData(); }
+}
+
+function setLoading(on) {
+  document.getElementById('loading-bar').style.display = on ? 'block' : 'none';
+  document.getElementById('content').style.display = on ? 'none' : 'block';
+}
+
+function showDashError(msg) {
+  setLoading(false);
+  document.getElementById('error-bar').innerHTML = '<div class="error-msg" style="margin-bottom:16px">' + msg + '</div>';
+}
+
+// ── FILTERS ────────────────────────────────────────────────────────────
+function buildFilters() {
+  const months = [...new Set(allData.map(r => r['Month']))];
+  const days = [...new Set(allData.map(r => r['Day']))];
+  const ms = document.getElementById('filter-month');
+  ms.innerHTML = '<option value="">All months</option>' + months.map(m => `<option>${m}</option>`).join('');
+  const ds = document.getElementById('filter-day');
+  ds.innerHTML = '<option value="">All days</option>' + days.map(d => `<option>${d}</option>`).join('');
+}
+
+function getFiltered() {
+  const m = document.getElementById('filter-month').value;
+  const d = document.getElementById('filter-day').value;
+  const v = document.getElementById('filter-var').value;
+  const s = document.getElementById('filter-search').value.toLowerCase();
+  return allData.filter(r => {
+    if (m && r['Month'] !== m) return false;
+    if (d && r['Day'] !== d) return false;
+    if (v === 'break' && !isBreak(r)) return false;
+    if (v === 'ok' && isBreak(r)) return false;
+    if (s && !(r['Month']||'').toLowerCase().includes(s) && !(r['Txn/Inflow_date']||'').toLowerCase().includes(s)) return false;
+    return true;
+  });
+}
+
+function applyFilters() { renderAll(); }
+
+// ── RENDER ─────────────────────────────────────────────────────────────
+function renderAll() {
+  filteredData = getFiltered();
+  document.getElementById('filter-count').textContent = filteredData.length + ' rows';
+  renderMetrics(filteredData);
+  renderAdjustments(filteredData);
+  renderCharts(filteredData);
+  renderTable(filteredData);
+}
+
+function renderMetrics(data) {
+  const totalGMV  = data.reduce((s, r) => s + toNum(r['Total_GMV']), 0);
+  const totalIn   = data.reduce((s, r) => s + toNum(r['Total_Inflow']), 0);
+  const totalOut  = data.reduce((s, r) => s + toNum(r['Total_Outlfow']), 0);
+  const totalNet  = data.reduce((s, r) => s + toNum(r['Net_Outlfow']), 0);
+  const diff      = totalIn - totalOut;
+  const breaks    = data.filter(r => isBreak(r)).length;
+  const avgVar    = data.length ? data.reduce((s, r) => s + Math.abs(pctNum(r['% Var'])), 0) / data.length : 0;
+  const matchRate = data.length ? (((data.length - breaks) / data.length) * 100).toFixed(1) : 0;
+
+  document.getElementById('metric-cards').innerHTML = `
+    <div class="metric">
+      <div class="lbl">Total GMV</div>
+      <div class="val">₹${fmt(totalGMV)}</div>
+      <div class="sub">Cr</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Total inflow</div>
+      <div class="val green">₹${fmt(totalIn)}</div>
+      <div class="sub">Cr</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Total outflow</div>
+      <div class="val">₹${fmt(totalOut)}</div>
+      <div class="sub">Cr</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Net outflow</div>
+      <div class="val">₹${fmt(totalNet)}</div>
+      <div class="sub">Cr</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Inflow vs outflow</div>
+      <div class="val ${diff >= 0 ? 'green' : 'red'}">${diff >= 0 ? '+' : ''}₹${fmt(Math.abs(diff))}</div>
+      <div class="sub ${diff >= 0 ? 'green' : 'red'}">${diff >= 0 ? 'Surplus' : 'Deficit'}</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Break days (&gt;${BREAK_THRESHOLD}%)</div>
+      <div class="val ${breaks > 0 ? 'red' : 'green'}">${breaks}</div>
+      <div class="sub ${breaks > 0 ? 'red' : 'green'}">${matchRate}% match rate</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Avg % variance</div>
+      <div class="val ${avgVar > BREAK_THRESHOLD ? 'amber' : 'green'}">${avgVar.toFixed(2)}%</div>
+      <div class="sub">${data.length} days total</div>
+    </div>
+  `;
+}
+
+function renderAdjustments(data) {
+  const xtra   = data.reduce((s, r) => s + toNum(r['Xtra & MCA Hold Amt']), 0);
+  const nac    = data.reduce((s, r) => s + toNum(r['NAC Incorrect Payout']), 0);
+  const sbedc  = data.reduce((s, r) => s + toNum(r['SB/EDC System Recovery']), 0);
+  const od     = data.reduce((s, r) => s + toNum(r['OD Fee Recovery']), 0);
+  const ccupi  = data.reduce((s, r) => s + toNum(r['CC on UPI']), 0);
+  document.getElementById('adj-grid').innerHTML = `
+    <div class="adj-item"><div class="adj-lbl">Xtra &amp; MCA Hold</div><div class="adj-val">₹${fmt(xtra)} Cr</div></div>
+    <div class="adj-item"><div class="adj-lbl">NAC Incorrect Payout</div><div class="adj-val">₹${fmt(nac)} Cr</div></div>
+    <div class="adj-item"><div class="adj-lbl">SB/EDC System Recovery</div><div class="adj-val">₹${fmt(sbedc)} Cr</div></div>
+    <div class="adj-item"><div class="adj-lbl">OD Fee Recovery</div><div class="adj-val">₹${fmt(od)} Cr</div></div>
+    <div class="adj-item"><div class="adj-lbl">CC on UPI</div><div class="adj-val">₹${fmt(ccupi)} Cr</div></div>
+  `;
+}
+
+function renderCharts(data) {
+  const months = [...new Set(data.map(r => r['Month']))];
+  const mIn  = months.map(m => parseFloat(data.filter(r => r['Month'] === m).reduce((s, r) => s + toNum(r['Total_Inflow']), 0).toFixed(2)));
+  const mOut = months.map(m => parseFloat(data.filter(r => r['Month'] === m).reduce((s, r) => s + toNum(r['Total_Outlfow']), 0).toFixed(2)));
+  const mGMV = months.map(m => parseFloat(data.filter(r => r['Month'] === m).reduce((s, r) => s + toNum(r['Total_GMV']), 0).toFixed(2)));
+
+  if (chartMonthly) chartMonthly.destroy();
+  chartMonthly = new Chart(document.getElementById('chart-monthly'), {
+    type: 'bar',
+    data: {
+      labels: months,
+      datasets: [
+        { label: 'Inflow',  data: mIn,  backgroundColor: '#5DCAA5', borderRadius: 3 },
+        { label: 'Outflow', data: mOut, backgroundColor: '#F0997B', borderRadius: 3 },
+        { label: 'GMV',     data: mGMV, backgroundColor: '#85B7EB', borderRadius: 3 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, color: '#888' }, grid: { display: false } },
+        y: { ticks: { font: { size: 10 }, color: '#888', callback: v => '₹' + v }, grid: { color: 'rgba(0,0,0,0.05)' } }
+      }
+    }
+  });
+
+  const last60 = data.slice(-60);
+  const varVals   = last60.map(r => parseFloat(pctNum(r['% Var']).toFixed(2)));
+  const varLabels = last60.map(r => r['Txn/Inflow_date'] || r['Month']);
+
+  if (chartVar) chartVar.destroy();
+  chartVar = new Chart(document.getElementById('chart-var'), {
+    type: 'line',
+    data: {
+      labels: varLabels,
+      datasets: [
+        { label: '% Var', data: varVals, borderColor: '#378ADD', borderWidth: 1.5, pointRadius: 2, fill: false, tension: 0.3 },
+        { label: 'Threshold', data: varLabels.map(() => BREAK_THRESHOLD), borderColor: '#E24B4A', borderWidth: 1, borderDash: [5, 4], pointRadius: 0, fill: false },
+        { label: '-Threshold', data: varLabels.map(() => -BREAK_THRESHOLD), borderColor: '#E24B4A', borderWidth: 1, borderDash: [5, 4], pointRadius: 0, fill: false }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { display: false }, grid: { display: false } },
+        y: { ticks: { font: { size: 10 }, color: '#888', callback: v => v + '%' }, grid: { color: 'rgba(0,0,0,0.05)' } }
+      }
+    }
+  });
+}
+
+function renderTable(data) {
+  document.getElementById('table-count').textContent = data.length + ' rows shown';
+  document.getElementById('main-table').innerHTML = data.map(r => {
+    const pct  = pctNum(r['% Var']);
+    const brk  = Math.abs(pct) >= BREAK_THRESHOLD;
+    const diff = toNum(r['Inflow Vs Outflow']);
+    return `<tr>
+      <td><strong>${r['Month'] || ''}</strong></td>
+      <td style="font-family:monospace;font-size:11px">${r['Txn/Inflow_date'] || ''}</td>
+      <td><span class="pill gray">${r['Day'] || ''}</span></td>
+      <td style="text-align:right">${fmt(r['Total_GMV'])}</td>
+      <td style="text-align:right;color:#085041;font-weight:500">${fmt(r['Total_Inflow'])}</td>
+      <td style="text-align:right">${fmt(r['Total_Outlfow'])}</td>
+      <td style="text-align:right">${fmt(r['Wallet_Outlfow'])}</td>
+      <td style="text-align:right">${fmt(r['Net_Outlfow'])}</td>
+      <td style="text-align:right;color:${diff >= 0 ? '#085041' : '#791F1F'};font-weight:500">${diff >= 0 ? '+' : ''}${fmt(r['Inflow Vs Outflow'])}</td>
+      <td style="text-align:right">${fmt(r['GMV Vs Payout'])}</td>
+      <td style="text-align:right;font-weight:600;color:${brk ? '#791F1F' : '#085041'}">${fmtPct(r['% Var'])}</td>
+      <td><span class="pill ${brk ? 'red' : 'green'}">${brk ? 'Break' : 'OK'}</span></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="12" style="text-align:center;padding:2rem;color:#888">No records match the current filter.</td></tr>';
+}
+
+// ── EXPORT ─────────────────────────────────────────────────────────────
+function exportBreaks() {
+  const breaks = filteredData.filter(r => isBreak(r));
+  if (!breaks.length) { alert('No breaks found in current filter.'); return; }
+  const hdr = 'Month,Date,Day,Total GMV,Total Inflow,Total Outflow,Wallet Outflow,Net Outflow,Inflow vs Outflow,GMV vs Payout,% Var\n';
+  const rows = breaks.map(r =>
+    [r['Month'], r['Txn/Inflow_date'], r['Day'], r['Total_GMV'], r['Total_Inflow'],
+     r['Total_Outlfow'], r['Wallet_Outlfow'], r['Net_Outlfow'],
+     r['Inflow Vs Outflow'], r['GMV Vs Payout'], r['% Var']].join(',')
+  ).join('\n');
+  const blob = new Blob([hdr + rows], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'recon_breaks_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+}
+
+// ── INIT ───────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  try {
+    const sid = localStorage.getItem('recon_sheet_id');
+    const ak  = localStorage.getItem('recon_api_key');
+    if (sid && ak) {
+      document.getElementById('inp-sheet-id').value = sid;
+      document.getElementById('inp-api-key').value = ak;
+      sheetId = sid; apiKey = ak;
+      showDashboard();
+      loadData();
+    }
+  } catch(e) {}
+});
+</script>
+</body>
+</html>
